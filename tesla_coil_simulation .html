@@ -1,0 +1,2144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tesla Coil Model Simulation</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ====================================================
+       CSS VARIABLES — Central theming system
+       Change these to restyle the entire page easily
+    ==================================================== */
+    :root {
+      --bg-deep:      #050a12;
+      --bg-panel:     #0b1525;
+      --bg-card:      #0d1e35;
+      --border:       #1a3a6b;
+      --border-glow:  #2268c8;
+      --accent:       #00d4ff;
+      --accent2:      #ff6b35;
+      --spark:        #fffbe0;
+      --spark2:       #ffd700;
+      --green:        #39ff14;
+      --text:         #c8dff5;
+      --text-dim:     #4a6a90;
+      --font-head:    'Orbitron', monospace;
+      --font-mono:    'Share Tech Mono', monospace;
+      --font-body:    'Exo 2', sans-serif;
+    }
+
+    /* ====================================================
+       LIGHT MODE — applied when body has class "light"
+    ==================================================== */
+    body.light {
+      --bg-deep:      #f0f4fa;
+      --bg-panel:     #ffffff;
+      --bg-card:      #e8eef8;
+      --border:       #b0c4de;
+      --border-glow:  #4a80c8;
+      --accent:       #0066cc;
+      --accent2:      #e05a20;
+      --spark2:       #c8960a;
+      --green:        #1a9a00;
+      --text:         #1a2a40;
+      --text-dim:     #6080a0;
+    }
+    body.light::before {
+      background-image:
+        linear-gradient(rgba(0,100,200,0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,100,200,0.06) 1px, transparent 1px);
+    }
+    body.light #simCanvas,
+    body.light #waveCanvas { background: #e4ecf8 !important; }
+
+    /* ====================================================
+       THEME TOGGLE BUTTON
+    ==================================================== */
+    #theme-toggle {
+      position: absolute;
+      top: 20px;
+      right: 24px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px 6px 8px;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text);
+      letter-spacing: 1px;
+      transition: all 0.25s;
+      z-index: 20;
+      user-select: none;
+    }
+    #theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+    .toggle-track {
+      width: 34px; height: 18px;
+      background: var(--border);
+      border-radius: 999px;
+      position: relative;
+      transition: background 0.3s;
+      flex-shrink: 0;
+    }
+    body.light .toggle-track { background: var(--accent); }
+    .toggle-knob {
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.3s;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+    body.light .toggle-knob { transform: translateX(16px); }
+    .toggle-label { white-space: nowrap; }
+
+    /* ====================================================
+       GLOBAL RESET & BASE STYLES
+    ==================================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-weight: 300;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ====================================================
+       HEADER
+    ==================================================== */
+    header {
+      position: relative;
+      z-index: 10;
+      text-align: center;
+      padding: 40px 20px 30px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(0,40,100,0.5) 0%, transparent 100%);
+    }
+
+    .header-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 4px;
+      color: var(--accent);
+      text-transform: uppercase;
+      border: 1px solid var(--accent);
+      padding: 4px 16px;
+      margin-bottom: 14px;
+      opacity: 0.8;
+    }
+
+    header h1 {
+      font-family: var(--font-head);
+      font-size: clamp(1.6rem, 5vw, 3.2rem);
+      font-weight: 900;
+      letter-spacing: 2px;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 50%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.2;
+      text-shadow: none;
+    }
+
+    header p.subtitle {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-dim);
+      margin-top: 10px;
+      letter-spacing: 2px;
+    }
+
+    /* Decorative line under header */
+    .header-line {
+      width: 120px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      margin: 18px auto 0;
+    }
+
+    /* ====================================================
+       MAIN LAYOUT — two-column grid on large screens
+    ==================================================== */
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 30px 20px 60px;
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      grid-template-rows: auto auto auto auto auto;
+      gap: 24px;
+    }
+
+    /* ====================================================
+       PANEL / CARD COMPONENT
+    ==================================================== */
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Top-left corner accent on panels */
+    .panel::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 40px; height: 2px;
+      background: var(--accent);
+    }
+    .panel::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 2px; height: 40px;
+      background: var(--accent);
+    }
+
+    .panel-title {
+      font-family: var(--font-head);
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ====================================================
+       SIMULATION CANVAS PANEL
+    ==================================================== */
+    #sim-panel {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    #simCanvas {
+      display: block;
+      width: 100%;
+      background: #040c18;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      cursor: crosshair;
+    }
+
+    /* ====================================================
+       STATUS BAR — shows live readings
+    ==================================================== */
+    .status-bar {
+      display: flex;
+      gap: 16px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .status-item {
+      flex: 1;
+      min-width: 100px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 10px 14px;
+    }
+
+    .status-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .status-value {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: bold;
+      color: var(--green);
+      line-height: 1.2;
+      margin-top: 2px;
+      transition: color 0.3s;
+    }
+
+    .status-unit {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* ====================================================
+       CONTROLS PANEL (right column)
+    ==================================================== */
+    #controls-panel {
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+
+    /* Simulation control buttons */
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 10px 8px;
+      font-family: var(--font-head);
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      background: var(--bg-card);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .btn.start { border-color: var(--green); color: var(--green); }
+    .btn.start:hover, .btn.start.active { background: rgba(57,255,20,0.12); }
+
+    .btn.stop { border-color: var(--accent2); color: var(--accent2); }
+    .btn.stop:hover { background: rgba(255,107,53,0.12); }
+
+    .btn.reset:hover { background: rgba(0,212,255,0.08); }
+
+    /* Sliders section */
+    .slider-group {
+      margin-bottom: 22px;
+    }
+
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .slider-name {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+      letter-spacing: 1px;
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--accent);
+      font-weight: bold;
+    }
+
+    /* Custom styled range input */
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 8px var(--accent);
+      transition: box-shadow 0.2s;
+    }
+
+    input[type=range]::-webkit-slider-thumb:hover {
+      box-shadow: 0 0 16px var(--accent);
+    }
+
+    /* Frequency display */
+    .freq-display {
+      background: var(--bg-deep);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 12px;
+      margin-top: 14px;
+      text-align: center;
+    }
+
+    .freq-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 3px;
+    }
+
+    .freq-value {
+      font-family: var(--font-head);
+      font-size: 28px;
+      color: var(--spark2);
+      text-shadow: 0 0 20px var(--spark2);
+    }
+
+    .freq-unit {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    /* Divider rule */
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 18px 0;
+    }
+
+    /* ====================================================
+       WAVEFORM PANEL
+    ==================================================== */
+    #wave-panel {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    #waveCanvas {
+      display: block;
+      width: 100%;
+      background: #040c18;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+    }
+
+    /* ====================================================
+       WORKING PRINCIPLE SECTION
+    ==================================================== */
+    #principle-panel {
+      grid-column: 1 / 3;
+      grid-row: 3;
+    }
+
+    .principle-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .step-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 18px;
+      position: relative;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .step-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 20px rgba(0,212,255,0.1);
+    }
+
+    .step-num {
+      font-family: var(--font-head);
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--border);
+      position: absolute;
+      top: 10px;
+      right: 14px;
+      line-height: 1;
+    }
+
+    .step-title {
+      font-family: var(--font-head);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .step-text {
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--text);
+      font-weight: 300;
+    }
+
+    /* Highlight formula inside step */
+    .formula {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--spark2);
+      background: rgba(255,215,0,0.06);
+      border: 1px solid rgba(255,215,0,0.2);
+      border-radius: 2px;
+      padding: 6px 10px;
+      margin-top: 10px;
+      display: block;
+      text-align: center;
+    }
+
+    /* ====================================================
+       COMPONENTS SECTION
+    ==================================================== */
+    #components-panel {
+      grid-column: 1 / 3;
+      grid-row: 4;
+    }
+
+    .comp-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .comp-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 16px;
+      transition: all 0.3s;
+      cursor: default;
+    }
+
+    .comp-card:hover {
+      border-color: var(--accent2);
+      transform: translateY(-3px);
+      box-shadow: 0 8px 24px rgba(255,107,53,0.12);
+    }
+
+    .comp-icon {
+      font-size: 28px;
+      margin-bottom: 10px;
+    }
+
+    .comp-name {
+      font-family: var(--font-head);
+      font-size: 11px;
+      color: var(--accent2);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .comp-desc {
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--text-dim);
+    }
+
+    /* ====================================================
+       RESPONSIVE — collapse to single column on mobile
+    ==================================================== */
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+      }
+      #controls-panel { grid-column: 1; grid-row: auto; }
+      #wave-panel     { grid-column: 1; grid-row: auto; }
+      #live-panel     { grid-column: 1; grid-row: auto; }
+      #principle-panel { grid-column: 1; grid-row: auto; }
+      #components-panel { grid-column: 1; grid-row: auto; }
+    }
+
+    /* ====================================================
+       FULLSCREEN BUTTON — top-right of sim panel
+    ==================================================== */
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-header .panel-title {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    #btn-fullscreen {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    #btn-fullscreen:hover { border-color: var(--accent); color: var(--accent); }
+    #btn-fullscreen svg { width: 13px; height: 13px; fill: currentColor; flex-shrink: 0; }
+
+    /* Fullscreen canvas wrapper */
+    #sim-panel.is-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 9999 !important;
+      border-radius: 0 !important;
+      margin: 0 !important;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    #sim-panel.is-fullscreen #simCanvas {
+      flex: 1;
+      height: auto !important;
+      max-height: calc(100vh - 220px);
+    }
+    #sim-panel.is-fullscreen .status-bar {
+      flex-shrink: 0;
+    }
+
+    /* ====================================================
+       LIVE VALUES PANEL — real-time physics readout
+    ==================================================== */
+    #live-panel {
+      grid-column: 1 / 3;
+      grid-row: 5;
+    }
+    .live-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .live-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 14px 16px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+    .live-card.active { border-color: var(--accent); }
+    /* animated progress bar at the bottom */
+    .live-bar {
+      position: absolute;
+      bottom: 0; left: 0;
+      height: 2px;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.1s linear, background 0.3s;
+    }
+    .live-card-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .live-card-value {
+      font-family: var(--font-head);
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1;
+      transition: color 0.2s;
+    }
+    .live-card-unit {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-left: 3px;
+    }
+    .live-card-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 5px;
+    }
+    /* colour variants */
+    .live-card.yellow .live-card-value { color: var(--spark2); }
+    .live-card.yellow .live-bar        { background: var(--spark2); }
+    .live-card.orange .live-card-value { color: var(--accent2); }
+    .live-card.orange .live-bar        { background: var(--accent2); }
+    .live-card.green  .live-card-value { color: var(--green); }
+    .live-card.green  .live-bar        { background: var(--green); }
+    .live-card.purple .live-card-value { color: #cc44ff; }
+    .live-card.purple .live-bar        { background: #cc44ff; }
+
+    /* spark state indicator dot */
+    .state-dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      margin-right: 6px;
+      vertical-align: middle;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .state-dot.on {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .state-dot.spark {
+      background: var(--spark2);
+      box-shadow: 0 0 12px var(--spark2);
+    }
+
+    /* Tooltip for canvas labels */
+    .canvas-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    footer {
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      padding: 20px;
+      border-top: 1px solid var(--border);
+      position: relative;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+
+<!-- No full-screen flash overlay — spark effect is canvas-only now -->
+
+<!-- ============================================================
+     HEADER
+============================================================ -->
+<header>
+  <!-- Light / Dark mode toggle button -->
+  <button id="theme-toggle" onclick="toggleTheme()" title="Toggle light/dark mode">
+    <div class="toggle-track"><div class="toggle-knob"></div></div>
+    <span class="toggle-label" id="theme-label">☀️ Light Mode</span>
+  </button>
+
+  <div class="header-badge">ECE Mini Project — 2nd Semester</div>
+  <h1>Tesla Coil Model Simulation</h1>
+  <p class="subtitle">HIGH VOLTAGE RESONANT TRANSFORMER CIRCUIT SIMULATOR</p>
+  <div class="header-line"></div>
+</header>
+
+<!-- ============================================================
+     MAIN CONTENT
+============================================================ -->
+<main>
+
+  <!-- ── SIMULATION CANVAS PANEL ── -->
+  <div class="panel" id="sim-panel">
+    <div class="panel-header">
+      <div class="panel-title">⚡ Circuit Simulation — Live Animation</div>
+      <button id="btn-fullscreen" onclick="toggleFullscreen()" title="Toggle fullscreen">
+        <svg id="fs-icon-expand" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 4h-4v2h6v-6h-2v4z"/>
+        </svg>
+        <svg id="fs-icon-shrink" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="display:none">
+          <path d="M8 3H6v3H3v2h5V3zm8 0h-5v5h5V3h-2V3zm-8 13H3v2h3v3h2v-5H8zm8 0v5h2v-3h3v-2h-5z"/>
+        </svg>
+        <span id="fs-label">FULLSCREEN</span>
+      </button>
+    </div>
+
+    <!-- Main simulation canvas where the circuit is drawn -->
+    <canvas id="simCanvas" height="420"></canvas>
+
+    <!-- Live readout strip below the canvas -->
+    <div class="status-bar">
+      <div class="status-item">
+        <div class="status-label">Primary V</div>
+        <div class="status-value" id="stat-vprimary">0.0</div>
+        <span class="status-unit">kV</span>
+      </div>
+      <div class="status-item">
+        <div class="status-label">Secondary V</div>
+        <div class="status-value" id="stat-vsecondary">0.0</div>
+        <span class="status-unit">kV</span>
+      </div>
+      <div class="status-item">
+        <div class="status-label">Capacitor</div>
+        <div class="status-value" id="stat-cap">0.0</div>
+        <span class="status-unit">%</span>
+      </div>
+      <div class="status-item">
+        <div class="status-label">Spark Count</div>
+        <div class="status-value" id="stat-sparks">0</div>
+        <span class="status-unit">arcs</span>
+      </div>
+      <div class="status-item">
+        <div class="status-label">State</div>
+        <div class="status-value" id="stat-state" style="font-size:14px;padding-top:4px;">IDLE</div>
+        <span class="status-unit"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CONTROLS PANEL (right sidebar) ── -->
+  <div class="panel" id="controls-panel">
+    <div class="panel-title">🎛 Simulation Controls</div>
+
+    <!-- Start / Stop / Reset buttons -->
+    <div class="btn-group">
+      <button class="btn start" id="btn-start" onclick="startSim()">▶ START</button>
+      <button class="btn stop"  id="btn-stop"  onclick="stopSim()">⏹ STOP</button>
+      <button class="btn reset" id="btn-reset" onclick="resetSim()">↺ RESET</button>
+    </div>
+
+    <hr class="divider" />
+
+    <!-- VOLTAGE SLIDER -->
+    <div class="slider-group">
+      <div class="slider-label">
+        <span class="slider-name">🔋 Input Voltage</span>
+        <span class="slider-val" id="lbl-voltage">9 kV</span>
+      </div>
+      <!-- oninput updates label and recalculates resonant frequency -->
+      <input type="range" id="sl-voltage" min="3" max="20" value="9" step="0.5"
+             oninput="updateSlider('voltage')" />
+    </div>
+
+    <!-- CAPACITANCE SLIDER -->
+    <div class="slider-group">
+      <div class="slider-label">
+        <span class="slider-name">⚡ Capacitance</span>
+        <span class="slider-val" id="lbl-cap">20 nF</span>
+      </div>
+      <input type="range" id="sl-cap" min="5" max="100" value="20" step="5"
+             oninput="updateSlider('cap')" />
+    </div>
+
+    <!-- PRIMARY TURNS SLIDER -->
+    <div class="slider-group">
+      <div class="slider-label">
+        <span class="slider-name">🔄 Primary Turns</span>
+        <span class="slider-val" id="lbl-turns1">7</span>
+      </div>
+      <input type="range" id="sl-turns1" min="3" max="15" value="7" step="1"
+             oninput="updateSlider('turns1')" />
+    </div>
+
+    <!-- SECONDARY TURNS SLIDER -->
+    <div class="slider-group">
+      <div class="slider-label">
+        <span class="slider-name">🌀 Secondary Turns</span>
+        <span class="slider-val" id="lbl-turns2">800</span>
+      </div>
+      <input type="range" id="sl-turns2" min="200" max="2000" value="800" step="100"
+             oninput="updateSlider('turns2')" />
+    </div>
+
+    <!-- COUPLING COEFFICIENT SLIDER -->
+    <div class="slider-group">
+      <div class="slider-label">
+        <span class="slider-name">🔗 Coupling (k)</span>
+        <span class="slider-val" id="lbl-coupling">0.15</span>
+      </div>
+      <input type="range" id="sl-coupling" min="0.05" max="0.50" value="0.15" step="0.01"
+             oninput="updateSlider('coupling')" />
+    </div>
+
+    <hr class="divider" />
+
+    <!-- Computed resonant frequency display (f0 = 1/(2π√LC)) -->
+    <div class="freq-display">
+      <div class="freq-label">Resonant Frequency</div>
+      <div class="freq-value" id="freq-display">159.2</div>
+      <div class="freq-unit">kHz</div>
+    </div>
+
+    <!-- Turns ratio and gain display -->
+    <div style="display:flex; gap:10px; margin-top:12px;">
+      <div class="status-item" style="text-align:center;">
+        <div class="status-label">Turns Ratio</div>
+        <div class="status-value" id="stat-ratio" style="font-size:18px;">114x</div>
+      </div>
+      <div class="status-item" style="text-align:center;">
+        <div class="status-label">Est. Output</div>
+        <div class="status-value" id="stat-output" style="font-size:18px;">1026</div>
+        <span class="status-unit">kV</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── WAVEFORM / OSCILLOSCOPE PANEL ── -->
+  <div class="panel" id="wave-panel">
+    <div class="panel-title">📈 Oscilloscope — Voltage Waveforms</div>
+    <!-- Waveform canvas: shows primary and secondary voltage over time -->
+    <canvas id="waveCanvas" height="160"></canvas>
+    <div style="display:flex; gap:20px; margin-top:10px; font-family:var(--font-mono); font-size:11px;">
+      <span style="color:#00d4ff;">── Primary Voltage</span>
+      <span style="color:#ff6b35;">── Secondary Voltage</span>
+      <span style="color:#39ff14;">── Capacitor Charge</span>
+    </div>
+  </div>
+
+  <!-- ── LIVE VALUES PANEL ── -->
+  <div class="panel" id="live-panel">
+    <div class="panel-title">📊 Live Parameter Values — Updates in Real Time</div>
+    <div class="live-grid">
+
+      <!-- Resonant Frequency -->
+      <div class="live-card" id="lv-freq">
+        <div class="live-card-label">Resonant Freq.</div>
+        <div class="live-card-value" id="lv-f0">159.2<span class="live-card-unit">kHz</span></div>
+        <div class="live-card-sub">f₀ = 1 / (2π√L₁C₁)</div>
+        <div class="live-bar" id="bar-f0"></div>
+      </div>
+
+      <!-- Primary Voltage -->
+      <div class="live-card orange" id="lv-vp">
+        <div class="live-card-label">Primary Voltage</div>
+        <div class="live-card-value" id="lv-vpval">0.0<span class="live-card-unit">kV</span></div>
+        <div class="live-card-sub">Capacitor discharge</div>
+        <div class="live-bar" id="bar-vp"></div>
+      </div>
+
+      <!-- Secondary Voltage -->
+      <div class="live-card yellow" id="lv-vs">
+        <div class="live-card-label">Secondary Voltage</div>
+        <div class="live-card-value" id="lv-vsval">0<span class="live-card-unit">kV</span></div>
+        <div class="live-card-sub">After step-up</div>
+        <div class="live-bar" id="bar-vs"></div>
+      </div>
+
+      <!-- Capacitor Charge -->
+      <div class="live-card green" id="lv-cap">
+        <div class="live-card-label">Cap. Charge</div>
+        <div class="live-card-value" id="lv-capval">0<span class="live-card-unit">%</span></div>
+        <div class="live-card-sub" id="lv-capv">0.0 kV stored</div>
+        <div class="live-bar" id="bar-cap"></div>
+      </div>
+
+      <!-- Turns Ratio -->
+      <div class="live-card" id="lv-ratio">
+        <div class="live-card-label">Turns Ratio</div>
+        <div class="live-card-value" id="lv-ratioval">114<span class="live-card-unit">:1</span></div>
+        <div class="live-card-sub">N₂ / N₁</div>
+        <div class="live-bar" id="bar-ratio" style="background:var(--accent)"></div>
+      </div>
+
+      <!-- Primary Inductance -->
+      <div class="live-card" id="lv-l1">
+        <div class="live-card-label">Primary L₁</div>
+        <div class="live-card-value" id="lv-l1val">50.0<span class="live-card-unit">µH</span></div>
+        <div class="live-card-sub">≈ µ₀N₁²A/l</div>
+        <div class="live-bar" id="bar-l1"></div>
+      </div>
+
+      <!-- Secondary Inductance -->
+      <div class="live-card purple" id="lv-l2">
+        <div class="live-card-label">Secondary L₂</div>
+        <div class="live-card-value" id="lv-l2val">50.0<span class="live-card-unit">mH</span></div>
+        <div class="live-card-sub">≈ µ₀N₂²A/l</div>
+        <div class="live-bar" id="bar-l2"></div>
+      </div>
+
+      <!-- Coupling coefficient -->
+      <div class="live-card purple" id="lv-k">
+        <div class="live-card-label">Coupling k</div>
+        <div class="live-card-value" id="lv-kval">0.15<span class="live-card-unit"></span></div>
+        <div class="live-card-sub">Mutual inductance</div>
+        <div class="live-bar" id="bar-k"></div>
+      </div>
+
+      <!-- Spark gap state -->
+      <div class="live-card" id="lv-sg">
+        <div class="live-card-label">Spark Gap</div>
+        <div class="live-card-value" style="font-size:16px; padding-top:4px;">
+          <span class="state-dot" id="sg-dot"></span>
+          <span id="sg-state">OPEN</span>
+        </div>
+        <div class="live-card-sub" id="sg-count">0 discharges</div>
+        <div class="live-bar" id="bar-sg"></div>
+      </div>
+
+      <!-- Top-load spark -->
+      <div class="live-card yellow" id="lv-tl">
+        <div class="live-card-label">Top Load Arc</div>
+        <div class="live-card-value" style="font-size:16px; padding-top:4px;">
+          <span class="state-dot" id="tl-dot"></span>
+          <span id="tl-state">IDLE</span>
+        </div>
+        <div class="live-card-sub" id="tl-vsub">Est. output: — kV</div>
+        <div class="live-bar" id="bar-tl" style="background:var(--spark2)"></div>
+      </div>
+
+      <!-- Oscillation phase -->
+      <div class="live-card green" id="lv-phase">
+        <div class="live-card-label">Phase Angle</div>
+        <div class="live-card-value" id="lv-phaseval">0<span class="live-card-unit">°</span></div>
+        <div class="live-card-sub">Primary LC cycle</div>
+        <div class="live-bar" id="bar-phase" style="background:var(--green)"></div>
+      </div>
+
+      <!-- Est. peak output -->
+      <div class="live-card yellow" id="lv-out">
+        <div class="live-card-label">Est. Peak Output</div>
+        <div class="live-card-value" id="lv-outval">1026<span class="live-card-unit">kV</span></div>
+        <div class="live-card-sub">V₂ ≈ (N₂/N₁) × V₁</div>
+        <div class="live-bar" id="bar-out"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── WORKING PRINCIPLE SECTION ── -->
+  <div class="panel" id="principle-panel">
+    <div class="panel-title">📚 Working Principle — Step by Step</div>
+
+    <div class="principle-grid">
+
+      <div class="step-card">
+        <div class="step-num">01</div>
+        <div class="step-title">Capacitor Charging</div>
+        <p class="step-text">
+          The high-voltage power supply charges the primary capacitor (C1).
+          As voltage builds across C1, energy is stored as an electric field
+          between its plates. The capacitor charges until it reaches the
+          breakdown voltage of the spark gap.
+        </p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">02</div>
+        <div class="step-title">Spark Gap Firing</div>
+        <p class="step-text">
+          When the capacitor voltage exceeds the spark gap threshold (~8 kV),
+          the air in the gap ionizes and the gap conducts. This is the
+          "switch" of the Tesla Coil. The gap effectively closes, connecting
+          C1 and L1 in a resonant loop.
+        </p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">03</div>
+        <div class="step-title">Primary LC Oscillation</div>
+        <p class="step-text">
+          With the spark gap closed, C1 discharges through L1 (primary coil).
+          This creates a damped oscillating current at the resonant frequency.
+          The energy alternates between electric (in C1) and magnetic (in L1).
+        </p>
+        <span class="formula">f₀ = 1 / (2π √L₁C₁)</span>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">04</div>
+        <div class="step-title">Electromagnetic Induction</div>
+        <p class="step-text">
+          The oscillating current in L1 produces a rapidly changing magnetic
+          flux. By Faraday's Law, this changing flux induces a high EMF in
+          the secondary coil L2. The EMF is proportional to the rate of
+          change of flux: EMF = −N dΦ/dt.
+        </p>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">05</div>
+        <div class="step-title">Resonance &amp; Amplification</div>
+        <p class="step-text">
+          When the secondary LC circuit (L2 + top-load capacitance C2) is
+          tuned to the same frequency as the primary, resonance occurs.
+          Voltage builds up each cycle — like pushing a swing in rhythm.
+          The Q-factor determines peak voltage amplification.
+        </p>
+        <span class="formula">Gain ≈ √(L2/L1) = N2/N1</span>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">06</div>
+        <div class="step-title">Spark Discharge</div>
+        <p class="step-text">
+          The secondary voltage rises until it exceeds the dielectric
+          breakdown strength of air (~3 MV/m). At this point, an arc
+          (spark) discharges from the top load into the surrounding air,
+          releasing energy as visible lightning-like streamers.
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── COMPONENTS SECTION ── -->
+  <div class="panel" id="components-panel">
+    <div class="panel-title">🔧 Circuit Components Explained</div>
+
+    <div class="comp-grid">
+
+      <div class="comp-card">
+        <div class="comp-icon">🔌</div>
+        <div class="comp-name">Power Supply</div>
+        <p class="comp-desc">
+          A high-voltage transformer (typically a Neon Sign Transformer)
+          steps up mains voltage to 3–15 kV. It provides the energy that
+          charges the primary capacitor continuously throughout operation.
+        </p>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-icon">⚡</div>
+        <div class="comp-name">Primary Capacitor</div>
+        <p class="comp-desc">
+          Stores electrical energy before each oscillation cycle. When fully
+          charged, it discharges through the primary coil via the spark gap.
+          Typical values: 10–100 nF at high voltage ratings.
+        </p>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-icon">⚡</div>
+        <div class="comp-name">Spark Gap</div>
+        <p class="comp-desc">
+          Acts as a high-voltage switch. Two electrodes are separated by a
+          small air gap. When capacitor voltage exceeds the breakdown voltage,
+          the gap ionizes and conducts, triggering each oscillation cycle.
+        </p>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-icon">🔄</div>
+        <div class="comp-name">Primary Coil (L1)</div>
+        <p class="comp-desc">
+          A low-inductance coil of 5–15 turns of heavy copper tubing, wound
+          in a flat spiral or helix. Together with C1 it forms the primary
+          resonant LC circuit. Low turns → low inductance → high current.
+        </p>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-icon">🌀</div>
+        <div class="comp-name">Secondary Coil (L2)</div>
+        <p class="comp-desc">
+          A high-inductance coil of hundreds to thousands of turns of thin
+          enameled copper wire on a cylindrical former. Its high turns ratio
+          with L1 provides the step-up voltage transformation.
+        </p>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-icon">🔮</div>
+        <div class="comp-name">Top Load (Toroid)</div>
+        <p class="comp-desc">
+          A smooth metal toroid or sphere at the top of L2. Its smooth shape
+          reduces voltage gradient, stores charge as capacitance, and shapes
+          the output sparks. Larger toroids → longer streamers.
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  Tesla Coil Model Simulation — ECE Mini Project &nbsp;|&nbsp; 2nd Semester &nbsp;|&nbsp;
+  Principles: Faraday's Law · LC Resonance · Electromagnetic Induction
+</footer>
+
+<!-- ============================================================
+     JAVASCRIPT SIMULATION ENGINE
+============================================================ -->
+<script>
+// ============================================================
+//  GLOBAL STATE — all simulation variables live here
+// ============================================================
+const state = {
+  running:    false,       // Is the simulation active?
+  time:       0,           // Simulation time (seconds)
+  animFrame:  null,        // requestAnimationFrame handle
+
+  // Parameters (updated by sliders)
+  voltage:    9000,        // Input voltage (V)
+  capacitance: 20e-9,      // Primary capacitance (F)
+  turns1:     7,           // Primary coil turns
+  turns2:     800,         // Secondary coil turns
+  coupling:   0.15,        // Magnetic coupling coefficient (k)
+
+  // Derived values
+  inductance1: 50e-6,      // Primary inductance (H) — calculated from turns
+  inductance2: 50e-3,      // Secondary inductance (H)
+  f0:         0,           // Resonant frequency (Hz)
+
+  // Dynamic simulation quantities
+  vcap:       0,           // Voltage across primary capacitor (V)
+  vcap_frac:  0,           // Capacitor charge as fraction 0-1
+  vprimary:   0,           // Current primary voltage (V)
+  vsecondary: 0,           // Current secondary voltage (V)
+  phase:      0,           // Oscillation phase angle
+  sparkGapFired: false,    // Is the spark gap currently conducting?
+  sparkCount: 0,           // Total spark discharges
+  sparkIntensity: 0,       // Current spark brightness (0-1, decays)
+  toploadSpark: false,     // Is top-load discharging?
+  toploadTimer: 0,         // Timer for top-load spark duration
+
+  // Waveform history buffers (for oscilloscope)
+  histPrimary:   [],       // History of primary voltage
+  histSecondary: [],       // History of secondary voltage
+  histCap:       [],       // History of capacitor charge
+  histMax:       300,      // How many samples to store
+
+  // Particle system for animated current flow
+  particles: [],
+};
+
+// ============================================================
+//  CANVAS SETUP
+// ============================================================
+const simCanvas  = document.getElementById('simCanvas');
+const waveCanvas = document.getElementById('waveCanvas');
+const simCtx     = simCanvas.getContext('2d');
+const waveCtx    = waveCanvas.getContext('2d');
+
+// Make canvases responsive — set internal resolution to match display size
+function resizeCanvases() {
+  const sw = simCanvas.parentElement.clientWidth - 40;
+  simCanvas.width  = sw;
+  simCanvas.height = Math.min(420, sw * 0.55);
+
+  const ww = waveCanvas.parentElement.clientWidth - 40;
+  waveCanvas.width  = ww;
+  waveCanvas.height = 160;
+}
+resizeCanvases();
+window.addEventListener('resize', () => { resizeCanvases(); drawCircuit(); });
+
+// ============================================================
+//  PHYSICS — calculate derived values when sliders change
+// ============================================================
+function calcPhysics() {
+  // Inductance scales with N² (approximate solenoid model)
+  // L = µ₀ N² A / l — we use scaled version for the demo
+  state.inductance1 = 50e-6 * (state.turns1 / 7) ** 2;
+  state.inductance2 = 50e-3 * (state.turns2 / 800) ** 2;
+
+  // Resonant frequency: f₀ = 1 / (2π √(L₁ C₁))
+  state.f0 = 1 / (2 * Math.PI * Math.sqrt(state.inductance1 * state.capacitance));
+
+  // Update frequency display
+  document.getElementById('freq-display').textContent = (state.f0 / 1000).toFixed(1);
+
+  // Turns ratio display
+  const ratio = Math.round(state.turns2 / state.turns1);
+  document.getElementById('stat-ratio').textContent = ratio + 'x';
+
+  // Estimated peak output (turns ratio × input voltage, in kV)
+  const estOut = Math.round(ratio * state.voltage / 1000);
+  document.getElementById('stat-output').textContent = estOut;
+}
+
+// ============================================================
+//  SLIDER UPDATE HANDLER
+// ============================================================
+function updateSlider(which) {
+  const voltage  = parseFloat(document.getElementById('sl-voltage').value);
+  const cap      = parseFloat(document.getElementById('sl-cap').value);
+  const turns1   = parseInt  (document.getElementById('sl-turns1').value);
+  const turns2   = parseInt  (document.getElementById('sl-turns2').value);
+  const coupling = parseFloat(document.getElementById('sl-coupling').value);
+
+  // Update labels
+  document.getElementById('lbl-voltage').textContent  = voltage + ' kV';
+  document.getElementById('lbl-cap').textContent       = cap + ' nF';
+  document.getElementById('lbl-turns1').textContent    = turns1;
+  document.getElementById('lbl-turns2').textContent    = turns2;
+  document.getElementById('lbl-coupling').textContent  = coupling.toFixed(2);
+
+  // Store in state
+  state.voltage     = voltage * 1000;
+  state.capacitance = cap * 1e-9;
+  state.turns1      = turns1;
+  state.turns2      = turns2;
+  state.coupling    = coupling;
+
+  calcPhysics();
+  updateLiveValues(); // Refresh live panel instantly when sliders move
+}
+
+// Initial calculation on page load
+updateSlider();
+
+// ============================================================
+//  SIMULATION CONTROL FUNCTIONS
+// ============================================================
+function startSim() {
+  if (state.running) return;
+  state.running = true;
+  document.getElementById('stat-state').textContent = 'RUNNING';
+  document.getElementById('stat-state').style.color = 'var(--green)';
+  document.getElementById('btn-start').classList.add('active');
+
+  // Initialize particles for current-flow animation
+  initParticles();
+  // Start the animation loop
+  loop();
+}
+
+function stopSim() {
+  state.running = false;
+  document.getElementById('stat-state').textContent = 'STOPPED';
+  document.getElementById('stat-state').style.color = 'var(--accent2)';
+  document.getElementById('btn-start').classList.remove('active');
+  if (state.animFrame) cancelAnimationFrame(state.animFrame);
+}
+
+function resetSim() {
+  stopSim();
+  // Reset all dynamic quantities to zero
+  state.time          = 0;
+  state.phase         = 0;
+  state.vcap          = 0;
+  state.vcap_frac     = 0;
+  state.vprimary      = 0;
+  state.vsecondary    = 0;
+  state.sparkGapFired = false;
+  state.sparkCount    = 0;
+  state.sparkIntensity= 0;
+  state.toploadSpark  = false;
+  state.toploadTimer  = 0;
+  state.histPrimary   = [];
+  state.histSecondary = [];
+  state.histCap       = [];
+  state.particles     = [];
+
+  // Reset readouts
+  document.getElementById('stat-state').textContent = 'IDLE';
+  document.getElementById('stat-state').style.color = 'var(--text-dim)';
+  updateReadouts();
+  drawCircuit();
+  drawWaveform();
+}
+
+// ============================================================
+//  MAIN ANIMATION LOOP — called each frame (~60 fps)
+// ============================================================
+let lastTime = 0;
+function loop(timestamp = 0) {
+  if (!state.running) return;
+
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.02); // delta-time in seconds (capped)
+  lastTime = timestamp;
+
+  advancePhysics(dt);    // Step the simulation
+  moveParticles(dt);     // Animate current particles
+  drawCircuit();         // Draw the circuit diagram
+  drawWaveform();        // Draw oscilloscope
+  updateReadouts();      // Update numbers
+  updateLiveValues();    // Update live values panel
+
+  state.animFrame = requestAnimationFrame(loop);
+}
+
+// ============================================================
+//  PHYSICS STEP — simplified coupled oscillator model
+// ============================================================
+function advancePhysics(dt) {
+  state.time += dt;
+
+  // --- PHASE 1: Capacitor charging ---
+  // The power supply charges C1 toward the input voltage.
+  // Charging rate is faster with higher voltage (exponential approach).
+  if (!state.sparkGapFired) {
+    const chargeRate = 1.5 + state.voltage / 5000; // Faster charging at higher V
+    state.vcap_frac += dt * chargeRate * (1 - state.vcap_frac);
+    state.vcap = state.voltage * state.vcap_frac;
+
+    // Check if capacitor reached spark gap breakdown threshold (~85% of input V)
+    if (state.vcap_frac >= 0.85) {
+      state.sparkGapFired = true;   // Gap fires!
+      state.sparkCount++;
+      state.sparkIntensity = 1.0;   // Full spark brightness
+      triggerFlash();               // Screen flash effect
+    }
+  }
+
+  // --- PHASE 2: Spark gap fired — LC oscillation ---
+  if (state.sparkGapFired) {
+    // Angular frequency ω = 2π f₀
+    const omega = 2 * Math.PI * state.f0;
+
+    // Phase advances each timestep (scaled for visual speed)
+    const phaseStep = dt * omega * 0.0002; // Slow down for visibility
+    state.phase += phaseStep;
+
+    // Damping factor — energy is lost as heat and radiation each cycle
+    const damping = Math.exp(-phaseStep * 2.5);
+
+    // Primary voltage: damped sinusoid decaying as C1 transfers energy
+    const primaryEnvelope = state.vcap * Math.exp(-state.phase * 0.4);
+    state.vprimary = primaryEnvelope * Math.cos(state.phase);
+
+    // Secondary voltage: builds up from coupling, peaks at resonance
+    // The coupling coefficient k and turns ratio determine amplification.
+    const turnsRatio = state.turns2 / state.turns1;
+    const buildUp = Math.min(state.phase / (2 * Math.PI), 1.0); // Ramps up over 1 cycle
+    const secEnvelope = state.vcap * turnsRatio * state.coupling * buildUp;
+    state.vsecondary = secEnvelope * Math.sin(state.phase + 0.5);
+
+    // Decay spark intensity
+    state.sparkIntensity *= (1 - phaseStep * 8);
+
+    // --- Check for top-load discharge ---
+    // When secondary voltage exceeds air breakdown threshold, arc fires
+    const breakdownV = state.voltage * (state.turns2 / state.turns1) * 0.3;
+    if (Math.abs(state.vsecondary) > breakdownV && !state.toploadSpark) {
+      state.toploadSpark = true;
+      state.toploadTimer = 0.12; // Arc lasts 120 ms
+    }
+
+    // Countdown top-load spark timer
+    if (state.toploadSpark) {
+      state.toploadTimer -= dt;
+      if (state.toploadTimer <= 0) state.toploadSpark = false;
+    }
+
+    // --- End of oscillation cycle ---
+    // After phase passes 3π (1.5 cycles), the damped oscillation is essentially over.
+    // The spark gap quenches and capacitor starts charging again.
+    if (state.phase > Math.PI * 3) {
+      state.sparkGapFired = false;
+      state.phase = 0;
+      state.vcap_frac = 0;
+      state.vcap = 0;
+    }
+  }
+
+  // --- Store waveform history for oscilloscope ---
+  state.histPrimary.push(state.vprimary / state.voltage);
+  state.histSecondary.push(state.vsecondary / (state.voltage * state.turns2 / state.turns1) * 0.3);
+  state.histCap.push(state.vcap_frac);
+
+  // Keep history at fixed length (scroll old data off)
+  if (state.histPrimary.length > state.histMax)   state.histPrimary.shift();
+  if (state.histSecondary.length > state.histMax) state.histSecondary.shift();
+  if (state.histCap.length > state.histMax)       state.histCap.shift();
+}
+
+// ============================================================
+//  PARTICLE SYSTEM — animated "electrons" flowing in circuit
+// ============================================================
+// Particles follow a predefined path around the circuit
+const PRIMARY_PATH = null; // Will be computed from canvas dimensions
+
+function initParticles() {
+  state.particles = [];
+  // Create particles at random positions along primary and secondary circuits
+  for (let i = 0; i < 28; i++) {
+    state.particles.push({
+      t:      Math.random(),          // Position along path (0-1)
+      speed:  0.12 + Math.random() * 0.15, // Speed varies
+      which:  i < 18 ? 'primary' : 'secondary', // Which circuit
+      bright: 0.5 + Math.random() * 0.5,
+    });
+  }
+}
+
+function moveParticles(dt) {
+  state.particles.forEach(p => {
+    // Speed proportional to oscillation phase (faster when gap fired)
+    const boost = state.sparkGapFired ? 3 + Math.sin(state.phase) * 2 : 0.5;
+    p.t += p.speed * dt * boost;
+    if (p.t > 1) p.t -= 1;
+  });
+}
+
+// ============================================================
+//  CIRCUIT DRAWING — main canvas render function
+// ============================================================
+function drawCircuit() {
+  const W = simCanvas.width;
+  const H = simCanvas.height;
+  const cx = simCtx;
+
+  // --- Background ---
+  cx.fillStyle = document.body.classList.contains('light') ? '#e4ecf8' : '#040c18';
+  cx.fillRect(0, 0, W, H);
+
+  // Draw faint grid
+  cx.strokeStyle = document.body.classList.contains('light') ? 'rgba(0,100,200,0.05)' : 'rgba(0,212,255,0.03)';
+  cx.lineWidth = 1;
+  for (let x = 0; x < W; x += 30) { cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,H); cx.stroke(); }
+  for (let y = 0; y < H; y += 30) { cx.beginPath(); cx.moveTo(0,y); cx.lineTo(W,y); cx.stroke(); }
+
+  // --- Layout geometry (adapts to canvas size) ---
+  const margin = 30;
+  const psX  = margin + 30;          // Power supply X center
+  const psY  = H * 0.45;             // Power supply Y center
+  const sgX  = W * 0.28;             // Spark gap X
+  const capX = W * 0.42;             // Capacitor X
+  const coilX1 = W * 0.28;           // Primary coil X
+  const coilX2 = W * 0.58;           // Secondary coil X (right side)
+  const coilY  = H * 0.18;           // Coil top Y
+  const coilH  = H * 0.5;            // Coil height
+  const topY   = H * 0.08;           // Top-load Y
+  const gndY   = H * 0.85;           // Ground Y
+
+  // Store geometry for particle path computation
+  simCanvas._geo = { psX, psY, sgX, capX, coilX1, coilX2, coilY, coilH, topY, gndY, W, H };
+
+  // ---- DRAW PRIMARY CIRCUIT ----
+
+  // Wire: Power supply → capacitor top node
+  drawWire(cx, psX+20, psY-30, capX, psY-30, '#1a3a6b');
+
+  // Wire: Capacitor → primary coil top
+  drawWire(cx, capX, psY-30, coilX1, coilY + coilH, '#1a3a6b');
+
+  // Wire: bottom rail
+  drawWire(cx, psX+20, psY+30, coilX1, gndY, '#1a3a6b');
+  drawWire(cx, coilX1, gndY, capX, gndY, '#1a3a6b');
+  drawWire(cx, capX, gndY, capX, psY+30, '#1a3a6b');
+
+  // ---- DRAW COMPONENTS ----
+
+  // Power Supply (transformer symbol)
+  drawPowerSupply(cx, psX, psY, W, H);
+
+  // Capacitor
+  drawCapacitor(cx, capX, (psY-30 + gndY)/2, state.vcap_frac);
+
+  // Spark Gap
+  drawSparkGap(cx, W * 0.34, psY - 30, state.sparkGapFired, state.sparkIntensity);
+
+  // Primary Coil (L1) — spiral helix
+  drawCoilPrimary(cx, coilX1, coilY, coilH, state.turns1, state.sparkGapFired);
+
+  // Wire connecting primary to secondary (magnetic coupling arrow)
+  drawCouplingArrow(cx, coilX1+22, H*0.43, coilX2-22, H*0.43, state.coupling);
+
+  // Secondary Coil (L2) — tight solenoid
+  drawCoilSecondary(cx, coilX2, coilY, coilH, state.turns2 / 200);
+
+  // Top Load (toroid)
+  drawTopLoad(cx, coilX2, topY, H, state.toploadSpark, state.vsecondary, state.voltage, state.turns2/state.turns1);
+
+  // Ground symbol at bottom of secondary
+  drawGround(cx, coilX2, gndY + 10);
+
+  // Ground at bottom of primary
+  drawGround(cx, coilX1, gndY + 10);
+
+  // ---- DRAW CURRENT PARTICLES ----
+  if (state.running) {
+    drawParticles(cx, simCanvas._geo);
+  }
+
+  // ---- LABELS ----
+  cx.font = '10px "Share Tech Mono"';
+  cx.fillStyle = '#4a6a90';
+  cx.textAlign = 'center';
+  cx.fillText('AC SUPPLY', psX, psY + 60);
+  cx.fillText('SPARK GAP', W * 0.34, psY - 45);
+  cx.fillText('CAP C1', capX, gndY - 5);
+  cx.fillText('PRIMARY L1', coilX1, gndY + 28);
+  cx.fillText('SECONDARY L2', coilX2, gndY + 28);
+  cx.fillText('TOP LOAD', coilX2, topY - 10);
+}
+
+// ---- Component drawing helpers ----
+
+// Draw a wire segment (with optional glow when current flows)
+function drawWire(cx, x1, y1, x2, y2, color, glow = false) {
+  cx.save();
+  cx.strokeStyle = color;
+  cx.lineWidth = glow ? 2 : 1.5;
+  if (glow) {
+    cx.shadowColor = '#00d4ff';
+    cx.shadowBlur = 6;
+  }
+  cx.beginPath(); cx.moveTo(x1,y1); cx.lineTo(x2,y2); cx.stroke();
+  cx.restore();
+}
+
+// Draw power supply (transformer symbol: two circles + AC symbol)
+function drawPowerSupply(cx, x, y, W, H) {
+  cx.save();
+  const r = 22;
+
+  // Outer box
+  cx.strokeStyle = state.running ? '#2268c8' : '#1a3a6b';
+  cx.lineWidth = 1.5;
+  cx.strokeRect(x - r - 4, y - r - 4, (r+4)*2, (r+4)*2);
+
+  // AC symbol
+  cx.strokeStyle = state.running ? '#00d4ff' : '#2268c8';
+  cx.lineWidth = 2;
+  if (state.running) { cx.shadowColor = '#00d4ff'; cx.shadowBlur = 10; }
+  cx.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const t = i / 60;
+    const px = x - r + t * r * 2;
+    const py = y + Math.sin(t * Math.PI * 2) * 8;
+    i === 0 ? cx.moveTo(px,py) : cx.lineTo(px,py);
+  }
+  cx.stroke();
+
+  // Connection terminals
+  cx.strokeStyle = '#1a3a6b';
+  cx.lineWidth = 1.5;
+  cx.beginPath(); cx.moveTo(x, y-r-4); cx.lineTo(x, y-r-20); cx.stroke(); // top
+  cx.beginPath(); cx.moveTo(x, y+r+4); cx.lineTo(x, y+r+20); cx.stroke(); // bottom
+
+  cx.restore();
+}
+
+// Draw capacitor (two parallel plates, fill shows charge level)
+function drawCapacitor(cx, x, y, chargeFrac) {
+  cx.save();
+  const gap = 7, pw = 22, ph = 30;
+
+  // Charged fill (blue = low, orange = high)
+  const r = Math.round(chargeFrac * 255);
+  const b = Math.round((1 - chargeFrac) * 200 + 55);
+  cx.fillStyle = `rgba(${r},${Math.round(chargeFrac*100)},${b},0.25)`;
+  cx.fillRect(x - pw/2, y - ph/2 - gap, pw, ph * 2 + gap * 2);
+
+  // Top plate
+  cx.strokeStyle = chargeFrac > 0.5 ? '#ff6b35' : '#00d4ff';
+  cx.lineWidth = 3;
+  if (state.running) cx.shadowBlur = 6, cx.shadowColor = cx.strokeStyle;
+  cx.beginPath(); cx.moveTo(x - pw/2, y - gap); cx.lineTo(x + pw/2, y - gap); cx.stroke();
+
+  // Bottom plate
+  cx.beginPath(); cx.moveTo(x - pw/2, y + gap); cx.lineTo(x + pw/2, y + gap); cx.stroke();
+
+  // Charge percentage text
+  cx.fillStyle = '#4a6a90';
+  cx.font = '9px Share Tech Mono';
+  cx.textAlign = 'center';
+  cx.fillText(Math.round(chargeFrac * 100) + '%', x, y + 28);
+
+  cx.restore();
+}
+
+// Draw spark gap (two electrodes with spark arc between them)
+function drawSparkGap(cx, x, y, fired, intensity) {
+  cx.save();
+  const gw = 18; // gap width
+
+  // Left electrode
+  cx.fillStyle = '#2268c8';
+  cx.beginPath(); cx.arc(x - gw/2, y, 6, 0, Math.PI*2); cx.fill();
+
+  // Right electrode
+  cx.fillStyle = '#2268c8';
+  cx.beginPath(); cx.arc(x + gw/2, y, 6, 0, Math.PI*2); cx.fill();
+
+  // Spark arc when gap fires
+  if (fired && intensity > 0.05) {
+    cx.strokeStyle = `rgba(255,251,224,${intensity})`;
+    cx.lineWidth = 1.5 + intensity * 2;
+    cx.shadowColor = '#ffd700';
+    cx.shadowBlur = 12 * intensity;
+    cx.beginPath();
+    cx.moveTo(x - gw/2 + 6, y);
+    // Jagged lightning bolt path
+    cx.lineTo(x - 3, y - 5);
+    cx.lineTo(x + 2, y + 4);
+    cx.lineTo(x + gw/2 - 6, y);
+    cx.stroke();
+
+    // Glow halo
+    cx.beginPath();
+    cx.arc(x, y, 10 * intensity, 0, Math.PI*2);
+    cx.strokeStyle = `rgba(255,215,0,${intensity * 0.5})`;
+    cx.lineWidth = 3;
+    cx.stroke();
+  }
+
+  cx.restore();
+}
+
+// Draw primary coil (flat spiral from above — low turns)
+function drawCoilPrimary(cx, x, topY, height, turns, active) {
+  cx.save();
+  const coilW = 18, stepH = height / (turns + 1);
+  const color = active ? '#00d4ff' : '#1a3a6b';
+
+  cx.strokeStyle = color;
+  cx.lineWidth = 2;
+  if (active) { cx.shadowColor = '#00d4ff'; cx.shadowBlur = 8; }
+
+  // Draw each turn as a horizontal loop (simplified 2D view)
+  for (let i = 0; i <= turns; i++) {
+    const y = topY + i * stepH;
+    cx.beginPath();
+    cx.ellipse(x, y, coilW, 5, 0, 0, Math.PI * 2);
+    cx.stroke();
+  }
+
+  // Vertical wire connecting turns on right side
+  cx.beginPath();
+  cx.moveTo(x + coilW, topY);
+  cx.lineTo(x + coilW, topY + turns * stepH);
+  cx.stroke();
+
+  cx.restore();
+}
+
+// Draw secondary coil (tall solenoid — many turns)
+function drawCoilSecondary(cx, x, topY, height, turns) {
+  cx.save();
+  const active = state.toploadSpark || Math.abs(state.vsecondary) > 0;
+  const intensity = Math.min(Math.abs(state.vsecondary) / (state.voltage * state.turns2/state.turns1 * 0.3), 1);
+  const coilW = 16;
+
+  // Draw coil body as stacked ellipses (tight winding)
+  const numVisible = Math.min(Math.round(turns), 40); // Max 40 visible bands
+  const stepH = height / numVisible;
+
+  for (let i = 0; i <= numVisible; i++) {
+    const y = topY + i * stepH;
+    const t = i / numVisible;
+    const bright = active ? 0.4 + intensity * 0.6 : 0.2;
+    cx.strokeStyle = `rgba(${Math.round(bright*255)},${Math.round(bright*130)},${Math.round(bright*255)},0.8)`;
+    cx.lineWidth = 1.5;
+    if (active && intensity > 0.3) { cx.shadowColor = '#cc44ff'; cx.shadowBlur = 4; }
+    cx.beginPath();
+    cx.ellipse(x, y, coilW, 4, 0, 0, Math.PI * 2);
+    cx.stroke();
+  }
+
+  // Vertical connecting wire (secondary coil former)
+  cx.strokeStyle = active ? '#cc44ff' : '#1a3a6b';
+  cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(x - coilW, topY); cx.lineTo(x - coilW, topY + height); cx.stroke();
+  cx.beginPath(); cx.moveTo(x + coilW, topY); cx.lineTo(x + coilW, topY + height); cx.stroke();
+
+  cx.restore();
+}
+
+// Draw top-load (toroid/sphere) and spark discharge
+function drawTopLoad(cx, x, y, H, sparking, vsec, vInput, turnsRatio) {
+  cx.save();
+  const ry = 14, rx = 38;
+
+  // Toroid fill
+  cx.fillStyle = 'rgba(40,60,100,0.6)';
+  cx.strokeStyle = sparking ? '#ffd700' : '#2268c8';
+  cx.lineWidth = 2.5;
+  if (sparking) { cx.shadowColor = '#ffd700'; cx.shadowBlur = 24; }
+
+  cx.beginPath();
+  cx.ellipse(x, y + ry, rx, ry * 0.8, 0, 0, Math.PI * 2);
+  cx.fill(); cx.stroke();
+
+  cx.beginPath();
+  cx.ellipse(x, y + ry, rx * 0.55, ry * 0.45, 0, 0, Math.PI * 2);
+  cx.strokeStyle = sparking ? '#fffbe0' : '#1a3a6b';
+  cx.stroke();
+
+  // Label showing voltage level
+  cx.fillStyle = sparking ? '#ffd700' : '#4a6a90';
+  cx.font = '9px Share Tech Mono';
+  cx.textAlign = 'center';
+  const dispV = Math.abs(vsec / 1000).toFixed(0);
+  cx.fillText(dispV + ' kV', x, y + ry + 28);
+
+  // Spark streamers (arcs shooting out from the toroid)
+  if (sparking) {
+    const numArcs = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < numArcs; i++) {
+      drawSparkArc(cx, x, y + ry, 60 + Math.random() * 50);
+    }
+  }
+
+  cx.restore();
+}
+
+// Draw a jagged lightning arc from a point
+function drawSparkArc(cx, startX, startY, length) {
+  cx.save();
+  const angle = Math.random() * Math.PI * 2;
+  let px = startX, py = startY;
+  const steps = 8 + Math.floor(Math.random() * 5);
+  const stepLen = length / steps;
+
+  cx.strokeStyle = `rgba(255,251,224,${0.6 + Math.random() * 0.4})`;
+  cx.lineWidth = 0.8 + Math.random() * 1.2;
+  cx.shadowColor = '#ffd700';
+  cx.shadowBlur = 8;
+  cx.beginPath();
+  cx.moveTo(px, py);
+
+  for (let i = 0; i < steps; i++) {
+    const da = (Math.random() - 0.5) * 1.5;
+    const ang = angle + da;
+    px += Math.cos(ang) * stepLen;
+    py += Math.sin(ang) * stepLen;
+    cx.lineTo(px, py);
+  }
+  cx.stroke();
+  cx.restore();
+}
+
+// Draw magnetic coupling indicator between coils
+function drawCouplingArrow(cx, x1, y, x2, y2, k) {
+  cx.save();
+  cx.strokeStyle = `rgba(120,60,200,${0.2 + k})`;
+  cx.lineWidth = 1;
+  cx.setLineDash([4, 4]);
+
+  // Wavy magnetic field lines
+  cx.beginPath();
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    const px = x1 + t * (x2 - x1);
+    const py = y + Math.sin(t * Math.PI * 6) * 6 * k * 3;
+    i === 0 ? cx.moveTo(px, py) : cx.lineTo(px, py);
+  }
+  cx.stroke();
+
+  // Arrow tip
+  cx.setLineDash([]);
+  cx.fillStyle = `rgba(120,60,200,${0.4 + k})`;
+  cx.beginPath();
+  cx.moveTo(x2, y2); cx.lineTo(x2-8, y2-4); cx.lineTo(x2-8, y2+4); cx.closePath();
+  cx.fill();
+
+  // Label k value
+  cx.fillStyle = '#4a2080';
+  cx.font = '10px Share Tech Mono';
+  cx.textAlign = 'center';
+  cx.fillText('k = ' + k.toFixed(2), (x1+x2)/2, y - 14);
+
+  cx.restore();
+}
+
+// Draw ground symbol
+function drawGround(cx, x, y) {
+  cx.save();
+  cx.strokeStyle = '#1a3a6b';
+  cx.lineWidth = 1.5;
+  const widths = [16, 10, 5];
+  widths.forEach((w, i) => {
+    cx.beginPath(); cx.moveTo(x - w/2, y + i*6); cx.lineTo(x + w/2, y + i*6); cx.stroke();
+  });
+  cx.restore();
+}
+
+// ---- Particle drawing ----
+function drawParticles(cx, geo) {
+  if (!state.running) return;
+  const { psX, psY, coilX1, coilX2, coilY, coilH, topY, gndY, W, H } = geo;
+
+  state.particles.forEach(p => {
+    let px, py;
+
+    if (p.which === 'primary') {
+      // Primary circuit loop: supply → top rail → primary coil → bottom rail → back
+      const path = [
+        [psX+20, psY-30], [coilX1, psY-30],
+        [coilX1, coilY], [coilX1, coilY + coilH],
+        [coilX1, gndY],  [psX+20, gndY],
+        [psX+20, psY+30], [psX+20, psY-30]
+      ];
+      [px, py] = interpolatePath(path, p.t);
+
+      const alpha = state.sparkGapFired ? 0.9 : 0.3;
+      cx.fillStyle = `rgba(0,212,255,${alpha * p.bright})`;
+      if (state.sparkGapFired) { cx.shadowColor = '#00d4ff'; cx.shadowBlur = 6; }
+      else cx.shadowBlur = 0;
+
+    } else {
+      // Secondary circuit: top-load → coil → ground → back
+      const path = [
+        [coilX2, topY+28], [coilX2, coilY],
+        [coilX2, coilY + coilH], [coilX2, gndY],
+        [coilX2, coilY + coilH], [coilX2, coilY],
+        [coilX2, topY+28]
+      ];
+      [px, py] = interpolatePath(path, p.t);
+
+      const alpha = state.toploadSpark ? 0.9 : 0.2;
+      cx.fillStyle = `rgba(200,68,255,${alpha * p.bright})`;
+      if (state.toploadSpark) { cx.shadowColor = '#cc44ff'; cx.shadowBlur = 6; }
+      else cx.shadowBlur = 0;
+    }
+
+    // Draw the particle as a small glowing dot
+    cx.beginPath();
+    cx.arc(px, py, 2.5, 0, Math.PI * 2);
+    cx.fill();
+  });
+}
+
+// Linearly interpolate position along a polyline path
+function interpolatePath(points, t) {
+  const totalSegs = points.length - 1;
+  const seg = t * totalSegs;
+  const segIdx = Math.floor(seg) % totalSegs;
+  const segT = seg - Math.floor(seg);
+  const p1 = points[segIdx];
+  const p2 = points[(segIdx + 1) % points.length];
+  return [
+    p1[0] + (p2[0] - p1[0]) * segT,
+    p1[1] + (p2[1] - p1[1]) * segT
+  ];
+}
+
+// ============================================================
+//  WAVEFORM / OSCILLOSCOPE DRAWING
+// ============================================================
+function drawWaveform() {
+  const W = waveCanvas.width;
+  const H = waveCanvas.height;
+  const cx = waveCtx;
+  const midY = H / 2;
+
+  // Background
+  cx.fillStyle = document.body.classList.contains('light') ? '#e4ecf8' : '#040c18';
+  cx.fillRect(0, 0, W, H);
+
+  // Grid lines
+  cx.strokeStyle = document.body.classList.contains('light') ? 'rgba(0,100,200,0.08)' : 'rgba(0,212,255,0.06)';
+  cx.lineWidth = 1;
+  for (let x = 0; x < W; x += W/10) { cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,H); cx.stroke(); }
+  for (let y = 0; y < H; y += H/4) { cx.beginPath(); cx.moveTo(0,y); cx.lineTo(W,y); cx.stroke(); }
+
+  // Center zero line
+  cx.strokeStyle = 'rgba(0,212,255,0.15)';
+  cx.lineWidth = 1;
+  cx.setLineDash([4,4]);
+  cx.beginPath(); cx.moveTo(0,midY); cx.lineTo(W,midY); cx.stroke();
+  cx.setLineDash([]);
+
+  // Draw waveform function (helper)
+  function plotWave(data, color, amplitude) {
+    if (data.length < 2) return;
+    cx.strokeStyle = color;
+    cx.lineWidth = 1.5;
+    cx.shadowColor = color;
+    cx.shadowBlur = 4;
+    cx.beginPath();
+    data.forEach((v, i) => {
+      const x = (i / state.histMax) * W;
+      const y = midY - v * amplitude;
+      i === 0 ? cx.moveTo(x,y) : cx.lineTo(x,y);
+    });
+    cx.stroke();
+    cx.shadowBlur = 0;
+  }
+
+  // Plot all three waveforms
+  plotWave(state.histPrimary,   '#00d4ff', H * 0.38);
+  plotWave(state.histSecondary, '#ff6b35', H * 0.38);
+  plotWave(state.histCap,       '#39ff14', H * 0.42);
+
+  // Label last values on right edge
+  if (state.histPrimary.length > 0) {
+    cx.font = '9px Share Tech Mono';
+    cx.textAlign = 'right';
+    cx.fillStyle = '#00d4ff';
+    cx.fillText((state.vprimary / 1000).toFixed(1) + 'kV', W - 5, midY - state.histPrimary[state.histPrimary.length-1] * H * 0.38 - 4);
+  }
+}
+
+// ============================================================
+//  UPDATE READOUT NUMBERS
+// ============================================================
+function updateReadouts() {
+  document.getElementById('stat-vprimary').textContent   = (Math.abs(state.vprimary) / 1000).toFixed(1);
+  document.getElementById('stat-vsecondary').textContent = (Math.abs(state.vsecondary) / 1000).toFixed(0);
+  document.getElementById('stat-cap').textContent        = Math.round(state.vcap_frac * 100);
+  document.getElementById('stat-sparks').textContent     = state.sparkCount;
+
+  // Color secondary voltage readout based on level
+  const secEl = document.getElementById('stat-vsecondary');
+  if (state.toploadSpark) secEl.style.color = '#ffd700';
+  else if (Math.abs(state.vsecondary) > state.voltage) secEl.style.color = '#ff6b35';
+  else secEl.style.color = 'var(--green)';
+}
+
+// ============================================================
+//  SPARK FLASH — subtle canvas border glow only (no full-screen blink)
+// ============================================================
+function triggerFlash() {
+  // Flash just the simulation canvas border, not the whole screen
+  simCanvas.style.transition = 'box-shadow 0.05s';
+  simCanvas.style.boxShadow = '0 0 28px 6px rgba(255,215,0,0.55)';
+  setTimeout(() => {
+    simCanvas.style.boxShadow = '0 0 0px rgba(255,215,0,0)';
+  }, 120);
+}
+
+// ============================================================
+//  FULLSCREEN TOGGLE — expands the sim panel to fill screen
+// ============================================================
+let isFullscreen = false;
+function toggleFullscreen() {
+  const panel = document.getElementById('sim-panel');
+  isFullscreen = !isFullscreen;
+
+  if (isFullscreen) {
+    panel.classList.add('is-fullscreen');
+    document.getElementById('fs-icon-expand').style.display = 'none';
+    document.getElementById('fs-icon-shrink').style.display = 'inline';
+    document.getElementById('fs-label').textContent = 'EXIT FULL';
+    document.body.style.overflow = 'hidden';
+  } else {
+    panel.classList.remove('is-fullscreen');
+    document.getElementById('fs-icon-expand').style.display = 'inline';
+    document.getElementById('fs-icon-shrink').style.display = 'none';
+    document.getElementById('fs-label').textContent = 'FULLSCREEN';
+    document.body.style.overflow = '';
+  }
+  // Resize canvas to new panel size after transition
+  setTimeout(() => { resizeCanvases(); drawCircuit(); }, 50);
+}
+
+// Also allow Escape key to exit fullscreen
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && isFullscreen) toggleFullscreen();
+});
+
+// ============================================================
+//  LIVE VALUES UPDATE — updates all 12 live cards every frame
+// ============================================================
+function updateLiveValues() {
+  const L1_uH  = (state.inductance1 * 1e6).toFixed(1);
+  const L2_mH  = (state.inductance2 * 1e3).toFixed(1);
+  const ratio  = (state.turns2 / state.turns1).toFixed(0);
+  const f0_kHz = (state.f0 / 1000).toFixed(1);
+  const vp_kV  = (Math.abs(state.vprimary)   / 1000).toFixed(1);
+  const vs_kV  = (Math.abs(state.vsecondary) / 1000).toFixed(0);
+  const cap_pct = Math.round(state.vcap_frac * 100);
+  const cap_kV  = (state.vcap / 1000).toFixed(1);
+  const phase_deg = ((state.phase % (2 * Math.PI)) * 180 / Math.PI).toFixed(0);
+  const estOut = Math.round((state.turns2 / state.turns1) * state.voltage / 1000);
+
+  // Helper: set a live card's value text and its progress bar width
+  function setCard(id, barId, text, barPct, activeClass) {
+    const el = document.getElementById(id);
+    const bar = document.getElementById(barId);
+    if (el) el.innerHTML = text;
+    if (bar) bar.style.width = Math.min(barPct, 100) + '%';
+  }
+
+  // Resonant frequency (bar = 0–500 kHz range)
+  setCard('lv-f0',      'bar-f0',    f0_kHz + '<span class="live-card-unit">kHz</span>',  (state.f0/500000)*100);
+
+  // Primary voltage (bar = 0–input voltage)
+  setCard('lv-vpval',   'bar-vp',    vp_kV  + '<span class="live-card-unit">kV</span>',  (Math.abs(state.vprimary)/state.voltage)*100);
+
+  // Secondary voltage (bar = 0–estimated peak)
+  const vsPeak = state.voltage * state.turns2 / state.turns1 * 0.3;
+  setCard('lv-vsval',   'bar-vs',    vs_kV  + '<span class="live-card-unit">kV</span>',  (Math.abs(state.vsecondary)/Math.max(vsPeak,1))*100);
+
+  // Capacitor
+  setCard('lv-capval',  'bar-cap',   cap_pct + '<span class="live-card-unit">%</span>',  cap_pct);
+  const capSub = document.getElementById('lv-capv');
+  if (capSub) capSub.textContent = cap_kV + ' kV stored';
+
+  // Turns ratio (bar = N2/N1 normalised 0–300)
+  setCard('lv-ratioval','bar-ratio', ratio   + '<span class="live-card-unit">:1</span>', (ratio/300)*100);
+
+  // L1 & L2
+  setCard('lv-l1val',   'bar-l1',   L1_uH  + '<span class="live-card-unit">µH</span>',  (state.inductance1/200e-6)*100);
+  setCard('lv-l2val',   'bar-l2',   L2_mH  + '<span class="live-card-unit">mH</span>',  (state.inductance2/200e-3)*100);
+
+  // Coupling k (bar = 0–0.5)
+  setCard('lv-kval',    'bar-k',    state.coupling.toFixed(2) + '<span class="live-card-unit"></span>', (state.coupling/0.5)*100);
+
+  // Phase angle
+  setCard('lv-phaseval','bar-phase', phase_deg + '<span class="live-card-unit">°</span>', (parseFloat(phase_deg)/360)*100);
+
+  // Est. peak output
+  setCard('lv-outval',  'bar-out',   estOut  + '<span class="live-card-unit">kV</span>', Math.min((estOut/5000)*100, 100));
+
+  // Spark gap state indicator
+  const sgDot   = document.getElementById('sg-dot');
+  const sgState = document.getElementById('sg-state');
+  const sgCount = document.getElementById('sg-count');
+  if (sgDot && sgState) {
+    if (state.sparkGapFired) {
+      sgDot.className = 'state-dot spark';
+      sgState.textContent = 'FIRING';
+      sgState.style.color = 'var(--spark2)';
+      document.getElementById('bar-sg').style.width = '100%';
+    } else {
+      sgDot.className = 'state-dot';
+      sgState.textContent = 'OPEN';
+      sgState.style.color = 'var(--text-dim)';
+      document.getElementById('bar-sg').style.width = (state.vcap_frac * 85) + '%';
+    }
+  }
+  if (sgCount) sgCount.textContent = state.sparkCount + ' discharges';
+
+  // Top-load arc state
+  const tlDot   = document.getElementById('tl-dot');
+  const tlState = document.getElementById('tl-state');
+  const tlSub   = document.getElementById('tl-vsub');
+  if (tlDot && tlState) {
+    if (state.toploadSpark) {
+      tlDot.className = 'state-dot spark';
+      tlState.textContent = 'ARCING ⚡';
+      tlState.style.color = 'var(--spark2)';
+      document.getElementById('bar-tl').style.width = '100%';
+    } else {
+      tlDot.className = state.running ? 'state-dot on' : 'state-dot';
+      tlState.textContent = state.running ? 'STANDBY' : 'IDLE';
+      tlState.style.color = '';
+      document.getElementById('bar-tl').style.width = (Math.abs(state.vsecondary)/Math.max(vsPeak,1)*100) + '%';
+    }
+  }
+  if (tlSub) tlSub.textContent = 'Est. output: ' + estOut + ' kV';
+
+  // Active border glow on cards when values are changing
+  document.getElementById('lv-vp').classList.toggle('active',  state.sparkGapFired);
+  document.getElementById('lv-vs').classList.toggle('active',  Math.abs(state.vsecondary) > 1000);
+  document.getElementById('lv-cap').classList.toggle('active', state.vcap_frac > 0.1);
+  document.getElementById('lv-tl').classList.toggle('active',  state.toploadSpark);
+}
+
+// ============================================================
+//  LIGHT / DARK THEME TOGGLE
+// ============================================================
+function toggleTheme() {
+  const isLight = document.body.classList.toggle('light');
+  document.getElementById('theme-label').textContent = isLight ? '🌙 Dark Mode' : '☀️ Light Mode';
+  // Redraw canvases with new background colour
+  drawCircuit();
+  drawWaveform();
+}
+
+// ============================================================
+//  INITIAL RENDER — draw static circuit on page load
+// ============================================================
+drawCircuit();
+drawWaveform();
+</script>
+
+</body>
+</html>
